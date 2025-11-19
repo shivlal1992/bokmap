@@ -2,6 +2,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:razorpay_flutter/razorpay_flutter.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+
 import 'home_screen.dart';
 import 'login_screen.dart';
 
@@ -17,8 +21,59 @@ class CheckoutScreen extends StatefulWidget {
 class _CheckoutScreenState extends State<CheckoutScreen> {
   bool isPlacingOrder = false;
   String selectedPaymentType = "cod";
+  late Razorpay _razorpay;
+
+  double? _latitude;
+  double? _longitude;
+  GoogleMapController? _mapController;
+
+  @override
+  void initState() {
+    super.initState();
+    _razorpay = Razorpay();
+    _razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, _handlePaymentSuccess);
+    _razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, _handlePaymentError);
+    _razorpay.on(Razorpay.EVENT_EXTERNAL_WALLET, _handleExternalWallet);
+    _fetchCurrentLocation();
+  }
+
+  Future<void> _fetchCurrentLocation() async {
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) throw Exception('Location services disabled.');
+
+      LocationPermission permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw Exception('Location permission denied.');
+      }
+
+      Position position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      );
+
+      setState(() {
+        _latitude = position.latitude;
+        _longitude = position.longitude;
+      });
+    } catch (e) {
+      print("Location Error: $e");
+      _showSnackBar("Unable to get location.", Colors.red);
+    }
+  }
+
+  @override
+  void dispose() {
+    _razorpay.clear();
+    super.dispose();
+  }
 
   Future<void> placeOrder() async {
+    if (_latitude == null || _longitude == null) {
+      _showSnackBar("Please wait, fetching location...", Colors.orange);
+      return;
+    }
+
     setState(() => isPlacingOrder = true);
 
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -31,7 +86,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
     try {
       final response = await http.post(
-        Uri.parse('https://bokmap.com/api/checkout'),
+        Uri.parse('https://bokmapservices.com/api/checkout'),
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
@@ -39,6 +94,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         },
         body: jsonEncode({
           "payment_type": selectedPaymentType,
+          "latitude": _latitude,
+          "longitude": _longitude,
         }),
       );
 
@@ -50,35 +107,23 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       final data = jsonDecode(response.body);
 
       if (response.statusCode == 200) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(data['message'] ?? 'Booking Confirmed!'),
-              backgroundColor: Colors.green,
-            ),
-          );
-
+        if (selectedPaymentType == "cod") {
+          _showSnackBar(data['message'] ?? 'Booking Confirmed!', Colors.green);
           await Future.delayed(Duration(seconds: 2));
           Navigator.pushAndRemoveUntil(
             context,
             MaterialPageRoute(builder: (_) => HomeScreen()),
                 (route) => false,
           );
+        } else if (selectedPaymentType == "razorpay") {
+          _openRazorpayCheckout(data);
         }
       } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(data['message'] ?? 'Failed to place order')),
-          );
-        }
+        _showSnackBar(data['message'] ?? 'Failed to place order', Colors.red);
       }
     } catch (e) {
       print("Checkout error: $e");
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Something went wrong.")),
-        );
-      }
+      _showSnackBar("Something went wrong.", Colors.red);
     }
 
     if (mounted) {
@@ -86,22 +131,89 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
   }
 
-  void _handleSessionExpired() {
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Session expired, please login again."),
-          backgroundColor: Colors.red,
-        ),
+  void _openRazorpayCheckout(dynamic data) {
+    var options = {
+      'key': data['razorpay_key'],
+      'amount': data['amount'],
+      'name': 'Bokmap Services',
+      'description': 'Service Payment',
+      'order_id': data['razorpay_order_id'],
+      'theme': {'color': '#1C9E59'},
+    };
+
+    try {
+      _razorpay.open(options);
+    } catch (e) {
+      print("Razorpay open error: $e");
+    }
+  }
+
+  void _handlePaymentSuccess(PaymentSuccessResponse response) async {
+    print("Payment Success: ${response.paymentId}");
+
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('token');
+    if (token == null || token.isEmpty) return;
+
+    try {
+      final verifyResponse = await http.post(
+        Uri.parse('https://bokmapservices.com/api/verify-payment'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({
+          "razorpay_order_id": response.orderId,
+          "razorpay_payment_id": response.paymentId,
+          "razorpay_signature": response.signature,
+        }),
       );
-      Future.delayed(Duration(seconds: 2), () {
+
+      final verifyData = jsonDecode(verifyResponse.body);
+
+      if (verifyResponse.statusCode == 200) {
+        _showSnackBar("Payment successful!", Colors.green);
+        await Future.delayed(Duration(seconds: 2));
         Navigator.pushAndRemoveUntil(
           context,
-          MaterialPageRoute(builder: (_) => LoginScreen()),
+          MaterialPageRoute(builder: (_) => HomeScreen()),
               (route) => false,
         );
-      });
+      } else {
+        _showSnackBar(verifyData['message'] ?? "Verification failed.", Colors.red);
+      }
+    } catch (e) {
+      print("Verify payment error: $e");
+      _showSnackBar("Something went wrong verifying payment.", Colors.red);
     }
+  }
+
+  void _handlePaymentError(PaymentFailureResponse response) {
+    print("Payment Error: ${response.message}");
+    _showSnackBar("Payment failed! Please try again.", Colors.red);
+  }
+
+  void _handleExternalWallet(ExternalWalletResponse response) {
+    _showSnackBar("External wallet: ${response.walletName}", Colors.orange);
+  }
+
+  void _handleSessionExpired() {
+    _showSnackBar("Session expired, please login again.", Colors.red);
+    Future.delayed(Duration(seconds: 2), () {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => LoginScreen()),
+            (route) => false,
+      );
+    });
+  }
+
+  void _showSnackBar(String message, Color color) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: color),
+    );
   }
 
   @override
@@ -118,6 +230,49 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         padding: const EdgeInsets.all(16.0),
         child: Column(
           children: [
+            if (_latitude != null && _longitude != null)
+              Container(
+                height: 200,
+                margin: EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.grey.shade400)),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: GoogleMap(
+                    onMapCreated: (controller) => _mapController = controller,
+                    initialCameraPosition: CameraPosition(
+                      target: LatLng(_latitude!, _longitude!),
+                      zoom: 15,
+                    ),
+                    markers: {
+                      Marker(
+                        markerId: MarkerId('selected-location'),
+                        position: LatLng(_latitude!, _longitude!),
+                        draggable: true,
+                        onDragEnd: (newPos) {
+                          setState(() {
+                            _latitude = newPos.latitude;
+                            _longitude = newPos.longitude;
+                          });
+                        },
+                      ),
+                    },
+                  ),
+                ),
+              )
+            else
+              Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(8),
+                    child: CircularProgressIndicator(),
+                  )),
+            Text(
+              "Selected Location: ${_latitude?.toStringAsFixed(5) ?? '--'}, ${_longitude?.toStringAsFixed(5) ?? '--'}",
+              style: TextStyle(fontSize: 14, color: Colors.grey[700]),
+            ),
+            SizedBox(height: 10),
+
             Card(
               elevation: 3,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -128,15 +283,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     Icon(Icons.receipt_long, color: Colors.blueAccent),
                     SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        "Total Amount:",
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-                      ),
+                      child: Text("Total Amount:",
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
                     ),
-                    Text(
-                      "₹${widget.total.toStringAsFixed(2)}",
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                    )
+                    Text("₹${widget.total.toStringAsFixed(2)}",
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))
                   ],
                 ),
               ),
@@ -144,10 +295,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             SizedBox(height: 20),
             Align(
               alignment: Alignment.centerLeft,
-              child: Text(
-                "Choose Payment Method",
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-              ),
+              child: Text("Choose Payment Method",
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             ),
             SizedBox(height: 8),
             Card(
@@ -161,12 +310,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     groupValue: selectedPaymentType,
                     activeColor: Colors.green,
                     onChanged: (value) {
-                      setState(() {
-                        selectedPaymentType = value!;
-                      });
+                      setState(() => selectedPaymentType = value!);
                     },
                   ),
-                  // Future payment options can be added here
+                  RadioListTile<String>(
+                    title: Text("Pay Online (Razorpay)"),
+                    value: "razorpay",
+                    groupValue: selectedPaymentType,
+                    activeColor: Colors.blue,
+                    onChanged: (value) {
+                      setState(() => selectedPaymentType = value!);
+                    },
+                  ),
                 ],
               ),
             ),
@@ -179,7 +334,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     ? SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                  child:
+                  CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                 )
                     : Icon(Icons.check_circle),
                 label: Text(

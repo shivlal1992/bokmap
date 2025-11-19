@@ -5,6 +5,7 @@ import '../utils/token_util.dart';
 import 'checkout_screen.dart';
 import 'login_screen.dart';
 import 'home_screen.dart'; // ✅ Add this
+import 'app_refresh.dart'; // ✅ added
 
 class CartScreen extends StatefulWidget {
   @override
@@ -20,6 +21,10 @@ class _CartScreenState extends State<CartScreen> {
   void initState() {
     super.initState();
     fetchCart();
+    // ✅ Listen to global refresh
+    AppRefresh.notifier.addListener(() {
+      fetchCart();
+    });
   }
 
   Future<void> fetchCart() async {
@@ -32,7 +37,7 @@ class _CartScreenState extends State<CartScreen> {
     }
 
     final response = await http.get(
-      Uri.parse('https://bokmap.com/api/cart'),
+      Uri.parse('https://bokmapservices.com/api/cart'),
       headers: {
         'Authorization': 'Bearer $token',
         'Accept': 'application/json',
@@ -62,7 +67,7 @@ class _CartScreenState extends State<CartScreen> {
     if (token == null) return redirectToLogin("Please login.");
 
     final response = await http.put(
-      Uri.parse('https://bokmap.com/api/cart/item/$itemId'),
+      Uri.parse('https://bokmapservices.com/api/cart/item/$itemId'),
       headers: {
         'Authorization': 'Bearer $token',
         'Content-Type': 'application/json',
@@ -87,7 +92,7 @@ class _CartScreenState extends State<CartScreen> {
     if (token == null) return redirectToLogin("Please login.");
 
     final response = await http.delete(
-      Uri.parse('https://bokmap.com/api/cart/item/$itemId'),
+      Uri.parse('https://bokmapservices.com/api/cart/item/$itemId'),
       headers: {'Authorization': 'Bearer $token'},
     );
 
@@ -105,7 +110,7 @@ class _CartScreenState extends State<CartScreen> {
     if (token == null) return redirectToLogin("Please login.");
 
     final response = await http.delete(
-      Uri.parse('https://bokmap.com/api/cart/clear'),
+      Uri.parse('https://bokmapservices.com/api/cart/clear'),
       headers: {'Authorization': 'Bearer $token'},
     );
 
@@ -152,7 +157,13 @@ class _CartScreenState extends State<CartScreen> {
           elevation: 1,
           actions: [
             IconButton(
-              icon: Icon(Icons.delete_forever),
+              icon: Icon(Icons.refresh, color: Colors.black), // 🔄 refresh button
+              onPressed: () {
+                fetchCart(); // just refresh cart
+              },
+            ),
+            IconButton(
+              icon: Icon(Icons.delete_forever, color: Colors.red),
               onPressed: () async {
                 final confirm = await showDialog(
                   context: context,
@@ -160,16 +171,23 @@ class _CartScreenState extends State<CartScreen> {
                     title: Text("Clear Cart"),
                     content: Text("Are you sure you want to remove all items?"),
                     actions: [
-                      TextButton(onPressed: () => Navigator.pop(context, false), child: Text("No")),
-                      TextButton(onPressed: () => Navigator.pop(context, true), child: Text("Yes")),
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        child: Text("No"),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        child: Text("Yes"),
+                      ),
                     ],
                   ),
                 );
                 if (confirm == true) clearCart();
               },
-            )
+            ),
           ],
         ),
+
         body: isLoading
             ? Center(child: CircularProgressIndicator())
             : cartItems.isEmpty

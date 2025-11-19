@@ -9,6 +9,7 @@ import 'login_screen.dart';
 import 'booking_screen.dart';
 import 'profile_screen.dart';
 import 'bottom_nav_bar.dart';
+import 'app_refresh.dart'; // 🔹 Import global refresh
 
 void main() => runApp(MyApp());
 
@@ -38,11 +39,11 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     fetchCategories();
-    _searchController.addListener(_filterCategories); // <-- ADD THIS
+    _searchController.addListener(_filterCategories);
   }
 
   Future<void> fetchCategories() async {
-    final response = await http.get(Uri.parse('https://bokmap.com/api/services'));
+    final response = await http.get(Uri.parse('https://bokmapservices.com/api/services'));
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
       if (data['status']) {
@@ -52,6 +53,23 @@ class _HomeScreenState extends State<HomeScreen> {
         });
       }
     }
+  }
+
+  /// 🔹 Global Refresh button
+  Future<void> _handleRefresh() async {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text("Refreshing...")),
+    );
+
+    // 🔹 Fetch services again
+    await fetchCategories();
+
+    // 🔹 Notify all other screens (Bookings, Cart, Profile)
+    AppRefresh.trigger();
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text("Data refreshed successfully")),
+    );
   }
 
   void _filterCategories() {
@@ -69,10 +87,8 @@ class _HomeScreenState extends State<HomeScreen> {
     for (var cat in categories) {
       final subCategories = cat['sub_categories'] ?? [];
 
-      // Ensure it's a List
       if (subCategories is! List) continue;
 
-      // Filter sub-categories
       final matchedSubs = subCategories.where((sub) {
         final name = sub['name'];
         return name is String && name.toLowerCase().contains(query);
@@ -119,10 +135,9 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => nextScreen),
-          (route) => false, // clears the stack
+          (route) => false,
     );
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -156,10 +171,11 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         actions: [
-        //  IconButton(
-           // icon: Icon(Icons.notifications, color: Colors.black),
-           // onPressed: () {},
-          //),
+          // 🔹 Refresh Button
+          IconButton(
+            icon: Icon(Icons.refresh, color: Colors.black),
+            onPressed: _handleRefresh,
+          ),
           PopupMenuButton<String>(
             icon: Icon(Icons.more_vert, color: Colors.black),
             onSelected: (value) {
@@ -196,7 +212,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         height: 35,
                         width: 35,
                         fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Icon(Icons.broken_image),
+                        errorBuilder: (context, error, stackTrace) =>
+                            Icon(Icons.broken_image),
                       ),
                     ),
                     SizedBox(width: 10),
@@ -230,7 +247,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(12),
                           boxShadow: [
-                            BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2))
+                            BoxShadow(
+                                color: Colors.black12,
+                                blurRadius: 4,
+                                offset: Offset(0, 2))
                           ],
                         ),
                         child: Column(
@@ -243,7 +263,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                 height: 70,
                                 width: 70,
                                 fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) => Icon(Icons.broken_image),
+                                errorBuilder: (context, error, stackTrace) =>
+                                    Icon(Icons.broken_image),
                               ),
                             ),
                             Padding(
@@ -281,15 +302,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-
-
 void _handleLogout(BuildContext context) async {
   final prefs = await SharedPreferences.getInstance();
   final token = prefs.getString('token');
 
   if (token != null) {
     final response = await http.post(
-      Uri.parse('https://bokmap.com/api/logout'),
+      Uri.parse('https://bokmapservices.com/api/logout'),
       headers: {
         'Accept': 'application/json',
         'Authorization': 'Bearer $token',
@@ -374,10 +393,9 @@ class _ServiceGroupScreenState extends State<ServiceGroupScreen> {
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => nextScreen),
-          (route) => false, // clears the stack
+          (route) => false,
     );
   }
-
 
   Future<void> fetchAllServices() async {
     final serviceGroups = widget.subCategory['service_groups'] as List<dynamic>;
@@ -402,8 +420,8 @@ class _ServiceGroupScreenState extends State<ServiceGroupScreen> {
       return;
     }
 
-    final response = await http
-        .get(Uri.parse('https://bokmap.com/api/search?query=$query'));
+    final response =
+    await http.get(Uri.parse('https://bokmapservices.com/api/search?query=$query'));
 
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
@@ -436,7 +454,7 @@ class _ServiceGroupScreenState extends State<ServiceGroupScreen> {
     }
 
     final response = await http.post(
-      Uri.parse('https://bokmap.com/api/cart/add'),
+      Uri.parse('https://bokmapservices.com/api/cart/add'),
       headers: {
         'Accept': 'application/json',
         'Authorization': 'Bearer $token',
@@ -499,10 +517,6 @@ class _ServiceGroupScreenState extends State<ServiceGroupScreen> {
           ],
         ),
         actions: [
-         // IconButton(
-           // icon: Icon(Icons.notifications_none, color: Colors.grey[800]),
-          //  onPressed: () {},
-         // ),
           PopupMenuButton<String>(
             icon: Icon(Icons.more_vert, color: Colors.grey[800]),
             onSelected: (value) {
@@ -564,16 +578,15 @@ class _ServiceGroupScreenState extends State<ServiceGroupScreen> {
                 ),
                 ElevatedButton(
                   onPressed: () {
-                    final today =
-                    DateFormat('yyyy-MM-dd').format(DateTime.now());
+                    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
                     addToCart(context, service['id'], 1, today);
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.deepPurple,
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8)),
-                    padding: EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 8),
+                    padding:
+                    EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   ),
                   child: Text("Buy", style: TextStyle(fontSize: 14)),
                 ),

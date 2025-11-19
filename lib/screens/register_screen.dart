@@ -8,6 +8,16 @@ class RegisterScreen extends StatelessWidget {
 
   void sendOtp(BuildContext context) async {
     final res = await auth.registerPhone(phoneController.text.trim());
+
+    if (res.containsKey('errors')) {
+      if (res['errors']['phone'] != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("This phone is already registered.")),
+        );
+        return;
+      }
+    }
+
     if (res['status']['Status'] == "Success") {
       Navigator.push(
         context,
@@ -21,6 +31,7 @@ class RegisterScreen extends StatelessWidget {
       );
     }
   }
+
 
   @override
   Widget build(BuildContext context) {

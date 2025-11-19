@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'home_screen.dart';
 import 'bottom_nav_bar.dart';
+import 'app_refresh.dart'; // ✅ added
 
 class ProfileScreen extends StatefulWidget {
   @override
@@ -19,6 +20,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     fetchProfile();
+
+    // ✅ Listen to global refresh
+    AppRefresh.notifier.addListener(() {
+      fetchProfile();
+    });
+
+
   }
 
   Future<void> fetchProfile() async {
@@ -31,7 +39,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     final response = await http.get(
-      Uri.parse('https://bokmap.com/api/profile'),
+      Uri.parse('https://bokmapservices.com/api/profile'),
       headers: {
         'Accept': 'application/json',
         'Authorization': 'Bearer $token',
@@ -81,6 +89,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
               );
             },
           ),
+          actions: [
+            IconButton(
+              icon: Icon(Icons.refresh, color: Colors.white),
+              onPressed: () {
+                fetchProfile(); // 🔄 Refresh profile data
+              },
+            ),
+          ],
         ),
         body: isLoading
             ? Center(child: CircularProgressIndicator())

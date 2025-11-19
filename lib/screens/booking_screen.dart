@@ -6,6 +6,7 @@ import 'bottom_nav_bar.dart';
 import 'home_screen.dart';
 import 'cart_screen.dart';
 import 'profile_screen.dart';
+import 'app_refresh.dart'; // ✅ added
 
 class BookingScreen extends StatefulWidget {
   @override
@@ -20,6 +21,11 @@ class _BookingScreenState extends State<BookingScreen> {
   void initState() {
     super.initState();
     fetchBookings();
+
+    // 👂 listen for global refresh
+    AppRefresh.notifier.addListener(() {
+      fetchBookings();
+    });
   }
 
   Future<void> fetchBookings() async {
@@ -27,7 +33,7 @@ class _BookingScreenState extends State<BookingScreen> {
     final token = prefs.getString('token');
 
     final response = await http.get(
-      Uri.parse('https://bokmap.com/api/bookings'),
+      Uri.parse('https://bokmapservices.com/api/bookings'),
       headers: {
         'Authorization': 'Bearer $token',
         'Accept': 'application/json',
@@ -45,6 +51,42 @@ class _BookingScreenState extends State<BookingScreen> {
       setState(() {
         isLoading = false;
       });
+    }
+  }
+
+  Future<void> _handleRefresh() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('token');
+
+    if (token == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Please log in again")),
+      );
+      return;
+    }
+
+    final response = await http.get(
+      Uri.parse('https://bokmapservices.com/api/bookings'),
+      headers: {
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      final result = json.decode(response.body);
+      if (result['status']) {
+        setState(() {
+          bookings = result['bookings'];
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Bookings refreshed")),
+        );
+      }
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Failed to refresh: ${response.statusCode}")),
+      );
     }
   }
 
@@ -100,6 +142,12 @@ class _BookingScreenState extends State<BookingScreen> {
                   (route) => false,
             ),
           ),
+          actions: [
+            IconButton(
+              icon: Icon(Icons.refresh, color: Colors.white),
+              onPressed: _handleRefresh,
+            ),
+          ],
         ),
         body: isLoading
             ? Center(child: CircularProgressIndicator())
@@ -124,14 +172,16 @@ class _BookingScreenState extends State<BookingScreen> {
             return Card(
               elevation: 6,
               margin: EdgeInsets.only(bottom: 16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      mainAxisAlignment:
+                      MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
                           "Booking #${booking['id']}",
@@ -142,7 +192,8 @@ class _BookingScreenState extends State<BookingScreen> {
                         ),
                         Chip(
                           label: Text(booking['status']),
-                          backgroundColor: booking['status'] == 'pending'
+                          backgroundColor:
+                          booking['status'] == 'pending'
                               ? Colors.orange[100]
                               : Colors.green[100],
                           labelStyle: TextStyle(
@@ -156,20 +207,24 @@ class _BookingScreenState extends State<BookingScreen> {
                     SizedBox(height: 8),
                     Row(
                       children: [
-                        Icon(Icons.payment, size: 18, color: Colors.deepPurple),
+                        Icon(Icons.payment,
+                            size: 18, color: Colors.deepPurple),
                         SizedBox(width: 6),
                         Text("Payment: ${booking['payment_type']}"),
                       ],
                     ),
                     Row(
                       children: [
-                        Icon(Icons.attach_money, size: 18, color: Colors.green[800]),
+                        Icon(Icons.attach_money,
+                            size: 18, color: Colors.green[800]),
                         SizedBox(width: 6),
                         Text("Total: ₹${booking['total_price']}"),
                       ],
                     ),
                     Divider(height: 20, thickness: 1.2),
-                    Text("Booked Services", style: TextStyle(fontWeight: FontWeight.w600)),
+                    Text("Booked Services",
+                        style:
+                        TextStyle(fontWeight: FontWeight.w600)),
                     ...items.map<Widget>((item) => ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: ClipRRect(
@@ -179,18 +234,23 @@ class _BookingScreenState extends State<BookingScreen> {
                           height: 50,
                           width: 50,
                           fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
+                          errorBuilder: (context, error,
+                              stackTrace) =>
                               Icon(Icons.broken_image),
                         ),
                       ),
                       title: Text(item['service'],
-                          style: TextStyle(fontWeight: FontWeight.w500)),
-                      subtitle: Text("Date: ${item['service_date']}"),
+                          style: TextStyle(
+                              fontWeight: FontWeight.w500)),
+                      subtitle: Text(
+                          "Date: ${item['service_date']}"),
                       trailing: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisAlignment:
+                        MainAxisAlignment.center,
                         children: [
                           Text("₹${item['price']}"),
-                          Text("x${item['quantity']}", style: TextStyle(fontSize: 12)),
+                          Text("x${item['quantity']}",
+                              style: TextStyle(fontSize: 12)),
                         ],
                       ),
                     )),

@@ -25,7 +25,7 @@ class _RegisterOtpScreenState extends State<RegisterOtpScreen> {
       "name": nameController.text.trim(),
       "email": emailController.text.trim(),
       "password": passwordController.text,
-      "password_confirmation": passwordController.text
+      "password_confirmation": passwordController.text,
     });
 
     if (res.containsKey('token')) {
@@ -34,9 +34,31 @@ class _RegisterOtpScreenState extends State<RegisterOtpScreen> {
         context,
         MaterialPageRoute(builder: (context) => HomeScreen()),
       );
-    } else {
+    }
+    // ✅ Show validation errors
+    else if (res.containsKey('errors')) {
+      final errors = res['errors'] as Map<String, dynamic>;
+      String firstError = "Registration failed.";
+
+      if (errors.isNotEmpty) {
+        firstError = errors.values.first[0];
+      }
+
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Registration failed. Please check the OTP and try again.")),
+        SnackBar(content: Text(firstError)),
+      );
+    }
+    // ✅ If OTP is wrong
+    else if (res['message'] != null &&
+        res['message'].toString().toLowerCase().contains("otp")) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Invalid OTP. Please check and try again.")),
+      );
+    }
+    // ✅ Fallback
+    else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Registration failed. Please try again.")),
       );
     }
   }
@@ -55,10 +77,15 @@ class _RegisterOtpScreenState extends State<RegisterOtpScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text("Welcome!", style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+            Text("Welcome!",
+                style: theme.textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.bold)),
             SizedBox(height: 8),
-            Text("Please verify your OTP and complete your registration.",
-                style: theme.textTheme.bodyLarge?.copyWith(color: Colors.grey[700])),
+            Text(
+              "Please verify your OTP and complete your registration.",
+              style: theme.textTheme.bodyLarge
+                  ?.copyWith(color: Colors.grey[700]),
+            ),
 
             SizedBox(height: 20),
 
@@ -69,7 +96,8 @@ class _RegisterOtpScreenState extends State<RegisterOtpScreen> {
               decoration: InputDecoration(
                 labelText: "OTP",
                 prefixIcon: Icon(Icons.lock_outline),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                border:
+                OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
             ),
             SizedBox(height: 16),
@@ -80,7 +108,8 @@ class _RegisterOtpScreenState extends State<RegisterOtpScreen> {
               decoration: InputDecoration(
                 labelText: "Name",
                 prefixIcon: Icon(Icons.person_outline),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                border:
+                OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
             ),
             SizedBox(height: 16),
@@ -92,7 +121,8 @@ class _RegisterOtpScreenState extends State<RegisterOtpScreen> {
               decoration: InputDecoration(
                 labelText: "Email",
                 prefixIcon: Icon(Icons.email_outlined),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                border:
+                OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
             ),
             SizedBox(height: 16),
@@ -104,7 +134,8 @@ class _RegisterOtpScreenState extends State<RegisterOtpScreen> {
               decoration: InputDecoration(
                 labelText: "Password",
                 prefixIcon: Icon(Icons.lock),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                border:
+                OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
             ),
             SizedBox(height: 30),
@@ -116,7 +147,8 @@ class _RegisterOtpScreenState extends State<RegisterOtpScreen> {
                 onPressed: verifyAndRegister,
                 style: ElevatedButton.styleFrom(
                   padding: EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
                   backgroundColor: Colors.deepPurple,
                 ),
                 child: Text(
@@ -127,7 +159,6 @@ class _RegisterOtpScreenState extends State<RegisterOtpScreen> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-
               ),
             ),
           ],

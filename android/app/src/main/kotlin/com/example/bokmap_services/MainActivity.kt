@@ -1,4 +1,4 @@
-package com.bokmap.bokmap_services
+package com.bokmapservices.bokmap_app
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -17,6 +17,27 @@ class LoginScreen extends StatelessWidget {
     }
 
     final res = await auth.login(phone);
+
+    // ✅ If phone not registered
+    if (res.containsKey('errors') && res['errors']['phone'] != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("You are not a registered user. Click 'New user? Register here'"),
+          action: SnackBarAction(
+            label: "Register",
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => RegisterScreen()),
+              );
+            },
+          ),
+        ),
+      );
+      return;
+    }
+
+    // ✅ If OTP sent successfully
     if (res['status']['Status'] == "Success") {
       Navigator.push(
         context,
@@ -30,6 +51,7 @@ class LoginScreen extends StatelessWidget {
       );
     }
   }
+
 
   @override
   Widget build(BuildContext context) {

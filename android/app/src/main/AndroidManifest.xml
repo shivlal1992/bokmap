@@ -1,10 +1,20 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"  package="com.bokmap.bokmap_services" >
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"  package="com.bokmapservices.bokmap_app" >
     <uses-permission android:name="android.permission.INTERNET"/>
 
+    <!-- Location permissions -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <application
-        android:label="bokmap_services"
+        android:label="bokmap_app"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:enableOnBackInvokedCallback="true">
+
+        <!-- ✅ Add your Google Maps API key here -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="AIzaSyB0ipv9XdqOzcU4yBNXcINTk_vXH_YXE0A" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
